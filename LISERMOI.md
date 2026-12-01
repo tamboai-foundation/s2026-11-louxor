@@ -1,7 +1,7 @@
 Dépôt de l'équipe — Fondation TAMBOai
 Ce dépôt est le vôtre et celui de votre équipe pour toute la formation. Tout le travail s'y trouve.
 
-🖥️ Plateforme choisie
+🖥️ Plateforme choisie    
 L'équipe a choisi de travailler sur Windows.
 Tous les développements, scripts et configurations spécifiques à cette plateforme se trouveront dans les sous-dossiers windows/ des objectifs concernés.
 
