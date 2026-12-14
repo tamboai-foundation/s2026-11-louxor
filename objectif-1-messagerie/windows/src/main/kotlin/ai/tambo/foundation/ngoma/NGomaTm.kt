@@ -1,15 +1,14 @@
 package ai.tambo.foundation.ngoma
 
-import ai.tambo.foundation.ngoma.models.Note // Tu peux garder Note ou l'enlever si tu ne l'utilises plus
+import ai.tambo.foundation.ngoma.models.*
 import ai.tambo.tmodeler.db.Tdb
 import ai.tambo.tmodeler.extension.synchronization.core.TServerConfigBase
 import ai.tambo.tmodeler.modeler.TModeler
 import java.io.File
 
 object NGomaTm {
-    // Incrémenter pour repartir d'une base vide.
-    // On passe de 1 à 2 pour prendre en compte les 5 nouveaux modèles.
-    const val DB_VERSION = 2
+    // Incrémenté pour repartir d'une base vide (3 = avec les nouveaux modèles)
+    const val DB_VERSION = 3 
 
     fun start() {
         File("./data/").mkdirs()
@@ -19,10 +18,19 @@ object NGomaTm {
                 .dbDir("./data/")
                 .dbName("ngoma-$DB_VERSION")
                 .server(TServerConfigBase())
-                .accept(Note().clazz().getPackage()) // Scanne tout le package models/
+                .accept(Note().clazz().getPackage())
                 .start()!!
         )
+        
+        // Commit de tous les modèles
         Note.tms.commit()
-        // On pourrait ajouter User.tms.commit(), etc., mais le start() global s'en occupe généralement.
+        User.tms.commit()
+        Conversation.tms.commit()
+        Message.tms.commit()
+        Post.tms.commit()
+        PostComment.tms.commit()
+        Reaction.tms.commit()
+        PostLike.tms.commit()
+        CommentLike.tms.commit()
     }
 }
