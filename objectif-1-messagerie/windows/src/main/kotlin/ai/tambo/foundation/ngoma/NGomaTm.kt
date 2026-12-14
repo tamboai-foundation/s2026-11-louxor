@@ -8,7 +8,7 @@ import java.io.File
 
 object NGomaTm {
     // Incrémenté pour repartir d'une base vide (3 = avec les nouveaux modèles)
-    const val DB_VERSION = 3 
+    const val DB_VERSION = 4
 
     fun start() {
         File("./data/").mkdirs()
@@ -26,6 +26,7 @@ object NGomaTm {
         Note.tms.commit()
         User.tms.commit()
         Conversation.tms.commit()
+        ConversationMember.tms.commit()
         Message.tms.commit()
         Post.tms.commit()
         PostComment.tms.commit()
