@@ -15,7 +15,7 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 
 object Bridges {
-    val account: AccountBridge = AccountBridgeMock()
+    val account: AccountBridge = ai.tambo.foundation.ngoma.bridge.AccountBridgeTModeler()
     val messaging: MessagingBridge = MessagingBridgeMock()
     val video: VideoBridge = VideoBridgeMock()
 }
