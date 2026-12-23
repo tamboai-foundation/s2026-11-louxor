@@ -14,11 +14,11 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * Pont UI <-> TModeler pour la messagerie (minimum fonctionnel).
  *
- * Auteur des messages : option B, sans référence croisée vers AccountBridgeTModeler.
- * On prend le premier User TModeler de la base. S'il n'existe aucun user, on en crée un
- * avec username_ = "Moi" (son _id_ vaut alors 1, ce que l'UI attend dans App.kt).
+ * Auteur des messages : option A. On lit l'utilisateur connecté depuis AccountBridge
+ * (son identifiant TModeler), puis on enregistre ce User comme auteur du message.
+ * Si aucun utilisateur n'est connecté, on crée un User de secours avec username_ = "Moi".
  */
-class MessagingBridgeTModeler : MessagingBridge {
+class MessagingBridgeTModeler(private val account: AccountBridge) : MessagingBridge {
     private val _conversations = MutableStateFlow<List<Conversation>>(emptyList())
     override val conversations: StateFlow<List<Conversation>> = _conversations
 
@@ -74,11 +74,15 @@ class MessagingBridgeTModeler : MessagingBridge {
     override fun lastMessage(conversationId: Long): Message? = lastMessages[conversationId]
 
     override fun send(conversationId: Long, text: String, replyToId: Long?) {
+        val currentUserId = account.user.value?.id?.toLong()
         TGate.data {
             val conv = ConversationModel.tms.all().firstOrNull { it._id_ == conversationId }
             if (conv != null) {
-                val existing = UserModel.tms.all().firstOrNull()
-                val author = if (existing != null) existing else {
+                // Option A : l'auteur est l'utilisateur connecté (lu depuis AccountBridge).
+                val connected = currentUserId?.let { id ->
+                    UserModel.tms.all().firstOrNull { it._id_ == id }
+                }
+                val author = connected ?: run {
                     val created = UserModel().apply {
                         username_ = "Moi"
                         description_ = ""
