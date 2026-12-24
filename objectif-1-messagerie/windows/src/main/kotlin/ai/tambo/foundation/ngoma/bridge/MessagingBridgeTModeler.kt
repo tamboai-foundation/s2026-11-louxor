@@ -1,6 +1,7 @@
 package ai.tambo.foundation.ngoma.bridge
 
 import ai.tambo.foundation.ngoma.models.Conversation as ConversationModel
+import ai.tambo.foundation.ngoma.models.ConversationMember as ConversationMemberModel
 import ai.tambo.foundation.ngoma.models.Message as MessageModel
 import ai.tambo.foundation.ngoma.models.User as UserModel
 import ai.tambo.tmodeler.ms.ext.all
@@ -15,9 +16,10 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * Pont UI <-> TModeler pour la messagerie (minimum fonctionnel).
  *
- * Auteur des messages : option A. On lit l'utilisateur connecté depuis AccountBridge
- * (son identifiant TModeler), puis on enregistre ce User comme auteur du message.
- * Si aucun utilisateur n'est connecté, on crée un User de secours avec username_ = "Moi".
+ * Auteur des messages : option A. AccountBridge est injecté dans le constructeur.
+ * On lit l'utilisateur connecté depuis AccountBridge (son identifiant TModeler), puis on
+ * enregistre ce User comme auteur du message.
+ * S'il n'y a aucun utilisateur connecté, aucune action d'écriture n'est faite.
  */
 class MessagingBridgeTModeler(private val account: AccountBridge) : MessagingBridge {
     private val _conversations = MutableStateFlow<List<Conversation>>(emptyList())
@@ -92,23 +94,35 @@ class MessagingBridgeTModeler(private val account: AccountBridge) : MessagingBri
 
     override fun lastMessage(conversationId: Long): Message? = lastMessages[conversationId]
 
+    /**
+     * Utilisateur TModeler de la session en cours, ou null si personne n'est connecté.
+     * Option A : on lit l'utilisateur connecté depuis AccountBridge (son identifiant TModeler).
+     * Aucun fallback : pas de "premier User" et pas de création de User "Moi".
+     * À appeler à l'intérieur d'un bloc TGate.data.
+     */
+    context(TmsScope)
+    private fun currentUserModel(): UserModel? {
+        val connectedId = account.user.value?.id?.toLong() ?: return null
+        return UserModel.tms.all().firstOrNull { it._id_ == connectedId }
+    }
+
+    /** Recharge les messages d'une conversation (à appeler dans un bloc TGate.data). */
+    context(TmsScope)
+    private fun publishMessages(conversationId: Long) {
+        val list = MessageModel.tms.all()
+            .filter { it.conversation.available() && it.conversation_._id_ == conversationId }
+            .map { it.toUi() }
+            .sortedBy { it.time }
+        flowOf(conversationId).value = list
+        loadedConversations.add(conversationId)
+    }
+
     override fun send(conversationId: Long, text: String, replyToId: Long?) {
-        val currentUserId = account.user.value?.id?.toLong()
         TGate.data {
             val conv = ConversationModel.tms.all().firstOrNull { it._id_ == conversationId }
-            if (conv != null) {
-                // Option A : l'auteur est l'utilisateur connecté (lu depuis AccountBridge).
-                val connected = currentUserId?.let { id ->
-                    UserModel.tms.all().firstOrNull { it._id_ == id }
-                }
-                val author = connected ?: run {
-                    val created = UserModel().apply {
-                        username_ = "Moi"
-                        description_ = ""
-                    }
-                    UserModel.tms.save(created)
-                    created
-                }
+            val author = currentUserModel()
+            if (conv != null && author != null) {
+                // Option A : l'auteur est l'utilisateur connecté.
                 val msg = MessageModel().apply {
                     conversation_ = conv
                     author_ = author
@@ -126,24 +140,54 @@ class MessagingBridgeTModeler(private val account: AccountBridge) : MessagingBri
             }
 
             // Rafraîchit les messages de cette conversation.
-            val list = MessageModel.tms.all()
-                .filter { it.conversation.available() && it.conversation_._id_ == conversationId }
-                .map { it.toUi() }
-                .sortedBy { it.time }
-            flowOf(conversationId).value = list
-            loadedConversations.add(conversationId)
+            publishMessages(conversationId)
 
             // Rafraîchit les conversations, le cache des derniers messages et le tri.
             publishConversations()
         }
     }
 
+    /**
+     * Modifie le texte d'un message. Règle : seul l'auteur modifie ce qu'il a écrit.
+     * Si le message n'appartient pas à l'utilisateur connecté, rien ne change.
+     */
     override fun edit(messageId: Long, text: String) {
-        TODO("À implémenter par l'équipe")
+        TGate.data {
+            val msg = MessageModel.tms.all().firstOrNull { it._id_ == messageId }
+            val me = currentUserModel()
+            if (msg != null && me != null && msg.author.available() && !msg.isDeletedUi() &&
+                msg.author_._id_ == me._id_
+            ) {
+                msg.text_ = text
+                msg.edited_ = true
+                MessageModel.tms.save(msg)
+            }
+            if (msg != null && msg.conversation.available()) {
+                publishMessages(msg.conversation_._id_)
+                publishConversations()
+            }
+        }
     }
 
+    /**
+     * Supprime un message (marqué supprimé). Règle : seul l'auteur supprime ce qu'il a écrit.
+     * Si le message n'appartient pas à l'utilisateur connecté, rien ne change.
+     */
     override fun delete(messageId: Long) {
-        TODO("À implémenter par l'équipe")
+        TGate.data {
+            val msg = MessageModel.tms.all().firstOrNull { it._id_ == messageId }
+            val me = currentUserModel()
+            if (msg != null && me != null && msg.author.available() && !msg.isDeletedUi() &&
+                msg.author_._id_ == me._id_
+            ) {
+                msg.deleted_ = true
+                MessageModel.tms.save(msg)
+            }
+            if (msg != null && msg.conversation.available()) {
+                publishMessages(msg.conversation_._id_)
+                publishConversations()
+            }
+        }
     }
 
     override fun react(messageId: Long, emoji: String) {
@@ -180,18 +224,30 @@ class MessagingBridgeTModeler(private val account: AccountBridge) : MessagingBri
     override fun createConversation(title: String): Long {
         val id = runBlocking {
             TGate.dataResult {
-                val model = ConversationModel().apply {
-                    title_ = title
-                    unread_ = 0L
-                    pinned_ = false
-                    muted_ = false
-                    archived_ = false
+                val user = currentUserModel()
+                if (user == null) {
+                    // Personne n'est connecté : pas de conversation créée.
+                    -1L
+                } else {
+                    val model = ConversationModel().apply {
+                        title_ = title
+                        unread_ = 0L
+                        pinned_ = false
+                        muted_ = false
+                        archived_ = false
+                    }
+                    ConversationModel.tms.save(model)
+                    // Lie l'utilisateur connecté à la conversation (ConversationMember).
+                    val member = ConversationMemberModel().apply {
+                        conversation_ = model
+                        user_ = user
+                    }
+                    ConversationMemberModel.tms.save(member)
+                    model._id_
                 }
-                ConversationModel.tms.save(model)
-                model._id_
             }
         }
-        refreshConversations()
+        if (id >= 0L) refreshConversations()
         return id
     }
 
