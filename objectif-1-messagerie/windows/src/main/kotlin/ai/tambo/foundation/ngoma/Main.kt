@@ -14,15 +14,17 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 
-// Point de bascule mock -> TModeler : remplacer ces trois instances par des implémentations TModeler.
 object Bridges {
-    val account: AccountBridge = AccountBridgeMock()
-    val messaging: MessagingBridge = MessagingBridgeMock()
+    val account: AccountBridge = ai.tambo.foundation.ngoma.bridge.AccountBridgeTModeler()
+    val messaging: MessagingBridge = ai.tambo.foundation.ngoma.bridge.MessagingBridgeTModeler(account)
     val video: VideoBridge = VideoBridgeMock()
 }
 
 fun main() {
+    // On démarre la base de données (qui va créer les tables pour les 5 modèles)
     NGomaTm.start()
+
+    // On lance l'application normalement
     application {
         Window(
             onCloseRequest = ::exitApplication,

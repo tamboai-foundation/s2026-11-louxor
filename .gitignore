@@ -24,3 +24,6 @@ obj/
 __pycache__/
 *.pyc
 .gradle/
+
+# Documentation locale (non versionnée)
+docs/
