@@ -95,8 +95,8 @@ class MessagingBridgeTModeler(private val account: AccountBridge) : MessagingBri
                     author_ = author
                     text_ = text
                     time_ = System.currentTimeMillis().toString()
-                    edited_ = "0"
-                    deleted_ = "0"
+                    edited_ = false
+                    deleted_ = false
                     if (replyToId != null) {
                         MessageModel.tms.all()
                             .firstOrNull { it._id_ == replyToId }
@@ -147,15 +147,15 @@ class MessagingBridgeTModeler(private val account: AccountBridge) : MessagingBri
     }
 
     override fun setPinned(conversationId: Long, value: Boolean) {
-        updateConversation(conversationId) { it.pinned_ = if (value) 1L else 0L }
+        updateConversation(conversationId) { it.pinned_ = value }
     }
 
     override fun setMuted(conversationId: Long, value: Boolean) {
-        updateConversation(conversationId) { it.muted_ = if (value) 1L else 0L }
+        updateConversation(conversationId) { it.muted_ = value }
     }
 
     override fun setArchived(conversationId: Long, value: Boolean) {
-        updateConversation(conversationId) { it.archived_ = if (value) 1L else 0L }
+        updateConversation(conversationId) { it.archived_ = value }
     }
 
     private fun updateConversation(conversationId: Long, update: (ConversationModel) -> Unit) {
@@ -175,9 +175,9 @@ class MessagingBridgeTModeler(private val account: AccountBridge) : MessagingBri
                 val model = ConversationModel().apply {
                     title_ = title
                     unread_ = 0L
-                    pinned_ = 0L
-                    muted_ = 0L
-                    archived_ = 0L
+                    pinned_ = false
+                    muted_ = false
+                    archived_ = false
                 }
                 ConversationModel.tms.save(model)
                 model._id_
@@ -191,12 +191,12 @@ class MessagingBridgeTModeler(private val account: AccountBridge) : MessagingBri
         id = _id_,
         title = title_,
         unread = unread_.toInt(),
-        pinned = pinned_ != 0L,
-        muted = muted_ != 0L,
-        archived = archived_ != 0L,
+        pinned = pinned_ == true,
+        muted = muted_ == true,
+        archived = archived_ == true,
     )
 
-    private fun MessageModel.isDeletedUi(): Boolean = deleted_ == "1"
+    private fun MessageModel.isDeletedUi(): Boolean = deleted_ == true
 
     private fun MessageModel.toUi() = Message(
         id = _id_,
@@ -205,8 +205,8 @@ class MessagingBridgeTModeler(private val account: AccountBridge) : MessagingBri
         text = text_,
         time = time_.toLongOrNull() ?: 0L,
         replyToId = if (replyTo.available()) replyTo_._id_ else null,
-        edited = edited_ == "1",
-        deleted = deleted_ == "1",
+        edited = edited_ == true,
+        deleted = deleted_ == true,
         reactions = emptyMap(),
     )
 }

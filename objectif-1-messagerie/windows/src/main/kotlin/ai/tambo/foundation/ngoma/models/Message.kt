@@ -1,5 +1,6 @@
 package ai.tambo.foundation.ngoma.models
 
+import ai.tambo.tmodeler.field.advanced.BoolField
 import ai.tambo.tmodeler.field.advanced.ModelField
 import ai.tambo.tmodeler.field.common.TextField
 import ai.tambo.tmodeler.model.TModel
@@ -13,8 +14,8 @@ class Message : TModel<Message>() {
     
     var text = TextField().default("")
     var time = TextField().default("0")
-    var edited = TextField().default("0")
-    var deleted = TextField().default("0")
+    var edited = BoolField().default(false)
+    var deleted = BoolField().default(false)
     var attachment = TextField().default("")
 
     @TMignore var conversation_ by conversation
