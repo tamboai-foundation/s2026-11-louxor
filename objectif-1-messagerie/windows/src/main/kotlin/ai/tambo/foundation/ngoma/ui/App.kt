@@ -179,7 +179,7 @@ fun HomeScreen(
                     Text("Sélectionnez une conversation", color = NColors.Secondary)
                 }
             } else {
-                ConversationScreen(conv, messaging)
+                ConversationScreen(conv, messaging, user?.id)
             }
         }
     }
@@ -251,7 +251,7 @@ private fun ConversationRow(c: Conversation, messaging: MessagingBridge, selecte
 }
 
 @Composable
-fun ConversationScreen(conv: Conversation, messaging: MessagingBridge) {
+fun ConversationScreen(conv: Conversation, messaging: MessagingBridge, currentUserId: Int? = null) {
     val messages by messaging.messages(conv.id).collectAsState()
     var input by remember(conv.id) { mutableStateOf("") }
     var replyTo by remember(conv.id) { mutableStateOf<Message?>(null) }
@@ -304,7 +304,7 @@ fun ConversationScreen(conv: Conversation, messaging: MessagingBridge) {
             contentPadding = PaddingValues(vertical = 12.dp),
         ) {
             items(messages, key = { it.id }) { m ->
-                val mine = m.authorId == 1
+                val mine = currentUserId != null && m.authorId == currentUserId
                 val quoted = m.replyToId?.let { rid -> messages.firstOrNull { it.id == rid } }
                 Box(Modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
                     Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
