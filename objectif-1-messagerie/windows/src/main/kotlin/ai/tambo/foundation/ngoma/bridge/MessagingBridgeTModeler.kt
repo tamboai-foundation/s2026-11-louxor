@@ -6,6 +6,7 @@ import ai.tambo.foundation.ngoma.models.User as UserModel
 import ai.tambo.tmodeler.ms.ext.all
 import ai.tambo.tmodeler.ms.ext.save
 import ai.tambo.tmodeler.scheduler.TGate
+import ai.tambo.tmodeler.scheduler.TmsScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.runBlocking
@@ -35,20 +36,38 @@ class MessagingBridgeTModeler(private val account: AccountBridge) : MessagingBri
 
     /** Recharge la liste des conversations et le cache des derniers messages. */
     private fun refreshConversations() {
-        TGate.data {
-            val convs = ConversationModel.tms.all().map { it.toUi() }
-            val last = HashMap<Long, Message>()
-            MessageModel.tms.all().forEach { m ->
-                if (!m.isDeletedUi() && m.conversation.available()) {
-                    val ui = m.toUi()
-                    val prev = last[ui.conversationId]
-                    if (prev == null || ui.time >= prev.time) last[ui.conversationId] = ui
-                }
+        TGate.data { publishConversations() }
+    }
+
+    /**
+     * Recalcule le cache des derniers messages, trie les conversations puis publie la liste.
+     * À appeler à l'intérieur d'un bloc TGate.data.
+     *
+     * Tri : épinglées d'abord, puis par heure du dernier message (la plus récente en haut).
+     * La liste est enveloppée dans [EmittingList] : MutableStateFlow n'émet pas quand
+     * l'ancienne et la nouvelle valeur sont égales. Comme la data class Conversation ne
+     * porte pas le dernier message, il faut notifier l'UI à chaque changement pour qu'elle
+     * relise lastMessage().
+     */
+    context(TmsScope)
+    private fun publishConversations() {
+        val last = HashMap<Long, Message>()
+        MessageModel.tms.all().forEach { m ->
+            if (!m.isDeletedUi() && m.conversation.available()) {
+                val ui = m.toUi()
+                val prev = last[ui.conversationId]
+                if (prev == null || ui.time >= prev.time) last[ui.conversationId] = ui
             }
-            lastMessages.clear()
-            lastMessages.putAll(last)
-            _conversations.value = convs
         }
+        lastMessages.clear()
+        lastMessages.putAll(last)
+        val convs = ConversationModel.tms.all().map { it.toUi() }
+            .sortedWith(
+                compareByDescending<Conversation> { it.pinned }
+                    .thenByDescending { last[it.id]?.time ?: Long.MIN_VALUE }
+                    .thenBy { it.id },
+            )
+        _conversations.value = EmittingList(convs)
     }
 
     /** Recharge les messages d'une conversation, triés par time croissant. */
@@ -114,19 +133,8 @@ class MessagingBridgeTModeler(private val account: AccountBridge) : MessagingBri
             flowOf(conversationId).value = list
             loadedConversations.add(conversationId)
 
-            // Rafraîchit les conversations et les derniers messages.
-            val convs = ConversationModel.tms.all().map { it.toUi() }
-            val last = HashMap<Long, Message>()
-            MessageModel.tms.all().forEach { m ->
-                if (!m.isDeletedUi() && m.conversation.available()) {
-                    val ui = m.toUi()
-                    val prev = last[ui.conversationId]
-                    if (prev == null || ui.time >= prev.time) last[ui.conversationId] = ui
-                }
-            }
-            lastMessages.clear()
-            lastMessages.putAll(last)
-            _conversations.value = convs
+            // Rafraîchit les conversations, le cache des derniers messages et le tri.
+            publishConversations()
         }
     }
 
@@ -165,7 +173,7 @@ class MessagingBridgeTModeler(private val account: AccountBridge) : MessagingBri
                 update(conv)
                 ConversationModel.tms.save(conv)
             }
-            _conversations.value = ConversationModel.tms.all().map { it.toUi() }
+            publishConversations()
         }
     }
 
@@ -209,4 +217,16 @@ class MessagingBridgeTModeler(private val account: AccountBridge) : MessagingBri
         deleted = deleted_ == true,
         reactions = emptyMap(),
     )
+}
+
+/**
+ * Liste dont l'égalité est l'identité. MutableStateFlow compare ancienne et nouvelle valeur
+ * avec equals() et n'émet rien si elles sont égales. On force ainsi l'émission à chaque
+ * publication, même quand le contenu de la liste n'a pas changé.
+ */
+private class EmittingList<T>(private val items: List<T>) : AbstractList<T>(), RandomAccess {
+    override val size: Int get() = items.size
+    override fun get(index: Int): T = items[index]
+    override fun equals(other: Any?): Boolean = this === other
+    override fun hashCode(): Int = System.identityHashCode(this)
 }
