@@ -7,8 +7,8 @@ import ai.tambo.tmodeler.modeler.TModeler
 import java.io.File
 
 object NGomaTm {
-    // Incrémenté pour repartir d'une base vide (5 = champs booléens en BoolField)
-    const val DB_VERSION = 5
+    // Incrémenté pour repartir d'une base vide (6 = champs name et password sur User)
+    const val DB_VERSION = 6
 
     fun start() {
         File("./data/").mkdirs()

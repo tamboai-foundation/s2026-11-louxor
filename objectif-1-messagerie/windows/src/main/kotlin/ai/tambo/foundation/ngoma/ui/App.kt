@@ -62,6 +62,7 @@ fun AuthScreen(account: AccountBridge, onDone: () -> Unit) {
     var id by remember { mutableStateOf("") }
     var pwd by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
 
     Box(Modifier.fillMaxSize().background(NColors.Bg), contentAlignment = Alignment.Center) {
         Card(Modifier.width(400.dp), shape = RoundedCornerShape(20.dp), elevation = 4.dp) {
@@ -82,14 +83,24 @@ fun AuthScreen(account: AccountBridge, onDone: () -> Unit) {
                     shape = RoundedCornerShape(12.dp),
                     onClick = {
                         busy = true
+                        error = null
                         scope.launch {
-                            if (register) account.register(name, id, pwd) else account.login(id, pwd)
-                            busy = false
-                            onDone()
+                            try {
+                                if (register) account.register(name, id, pwd) else account.login(id, pwd)
+                                busy = false
+                                onDone()
+                            } catch (e: Exception) {
+                                busy = false
+                                error = "Identifiant ou mot de passe incorrect"
+                            }
                         }
                     },
                 ) { Text(if (register) "S'inscrire" else "Se connecter") }
-                TextButton(onClick = { register = !register }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                val msg = error
+                if (msg != null) {
+                    Text(msg, color = NColors.Negative, fontSize = 13.sp)
+                }
+                TextButton(onClick = { register = !register; error = null }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
                     Text(if (register) "J'ai déjà un compte" else "Créer un compte")
                 }
                 Text("Mode démo : tout identifiant est accepté.", color = NColors.Grey, fontSize = 12.sp)
