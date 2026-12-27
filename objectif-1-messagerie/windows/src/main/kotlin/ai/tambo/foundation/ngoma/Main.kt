@@ -1,11 +1,11 @@
 package ai.tambo.foundation.ngoma
 
 import ai.tambo.foundation.ngoma.bridge.AccountBridge
-import ai.tambo.foundation.ngoma.bridge.AccountBridgeMock
+import ai.tambo.foundation.ngoma.bridge.AccountBridgeTModeler
 import ai.tambo.foundation.ngoma.bridge.MessagingBridge
-import ai.tambo.foundation.ngoma.bridge.MessagingBridgeMock
+import ai.tambo.foundation.ngoma.bridge.MessagingBridgeTModeler
 import ai.tambo.foundation.ngoma.bridge.VideoBridge
-import ai.tambo.foundation.ngoma.bridge.VideoBridgeMock
+import ai.tambo.foundation.ngoma.bridge.VideoBridgeTModeler
 import ai.tambo.foundation.ngoma.ui.NGomaApp
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.DpSize
@@ -15,9 +15,9 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 
 object Bridges {
-    val account: AccountBridge = ai.tambo.foundation.ngoma.bridge.AccountBridgeTModeler()
-    val messaging: MessagingBridge = ai.tambo.foundation.ngoma.bridge.MessagingBridgeTModeler(account)
-    val video: VideoBridge = VideoBridgeMock()
+    val account: AccountBridge = AccountBridgeTModeler()
+    val messaging: MessagingBridge = MessagingBridgeTModeler(account)
+    val video: VideoBridge = VideoBridgeTModeler(account)
 }
 
 fun main() {

@@ -71,12 +71,22 @@ internal fun PostMiniature(post: Post, modifier: Modifier = Modifier) {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun VideosScreen(account: AccountBridge, video: VideoBridge) {
+    val me by account.user.collectAsState()
+    val currentUserId = me?.id
     val posts by video.posts.collectAsState()
     val users by account.users.collectAsState()
     var mineOnly by remember { mutableStateOf(false) }
     var commentsFor by remember { mutableStateOf<Long?>(null) }
     var publishing by remember { mutableStateOf(false) }
-    val shown = if (mineOnly) posts.filter { it.authorId == ME } else posts
+    val myPostsFlow = remember(video, currentUserId) {
+        if (video is VideoBridgeTModeler && currentUserId != null) video.userPosts(currentUserId) else null
+    }
+    val myPostsFromBridge by (myPostsFlow?.collectAsState() ?: remember { mutableStateOf(emptyList()) })
+    val shown = when {
+        !mineOnly -> posts
+        myPostsFlow != null -> myPostsFromBridge
+        else -> posts.filter { currentUserId != null && it.authorId == currentUserId }
+    }
     val listState = rememberLazyListState()
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -88,8 +98,11 @@ fun VideosScreen(account: AccountBridge, video: VideoBridge) {
         } else {
             LazyColumn(Modifier.fillMaxSize(), state = listState, flingBehavior = rememberSnapFlingBehavior(listState)) {
                 items(shown, key = { it.id }) { post ->
+                    val authorName = users.firstOrNull { it.id == post.authorId }?.name
+                        ?: (if (currentUserId != null && post.authorId == currentUserId) me?.name else null)
+                        ?: "Utilisateur"
                     PostPage(
-                        post, users.firstOrNull { it.id == post.authorId }?.name ?: "Utilisateur", video,
+                        post, authorName, currentUserId, video,
                         onComments = { commentsFor = post.id },
                         modifier = Modifier.fillParentMaxHeight().fillMaxWidth(),
                     )
@@ -127,12 +140,12 @@ fun VideosScreen(account: AccountBridge, video: VideoBridge) {
 }
 
 @Composable
-private fun PostPage(post: Post, author: String, video: VideoBridge, onComments: () -> Unit, modifier: Modifier) {
+private fun PostPage(post: Post, author: String, currentUserId: Int?, video: VideoBridge, onComments: () -> Unit, modifier: Modifier) {
     val comments by video.comments(post.id).collectAsState()
     var menu by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
     val (a, b) = gradientOf(post)
-    val liked = ME in post.likes
+    val liked = currentUserId != null && currentUserId in post.likes
 
     Box(modifier.background(Brush.linearGradient(listOf(a, b)))) {
         Column(Modifier.align(Alignment.Center).padding(horizontal = 80.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -167,7 +180,7 @@ private fun PostPage(post: Post, author: String, video: VideoBridge, onComments:
                 Text("💬", fontSize = 30.sp)
                 Text("${comments.count { !it.deleted }}", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
             }
-            if (post.authorId == ME) {
+            if (currentUserId != null && post.authorId == currentUserId) {
                 Box {
                     Text("⋮", color = Color.White, fontSize = 30.sp, modifier = Modifier.clickable { menu = true })
                     DropdownMenu(menu, { menu = false }) {
@@ -194,12 +207,16 @@ private fun PostPage(post: Post, author: String, video: VideoBridge, onComments:
 /** Commentaires et réponses d'une publication : ajouter, répondre, aimer, modifier et supprimer les siens. */
 @Composable
 private fun CommentsPanel(postId: Long, account: AccountBridge, video: VideoBridge, onClose: () -> Unit) {
+    val me by account.user.collectAsState()
+    val currentUserId = me?.id
     val all by video.comments(postId).collectAsState()
     val users by account.users.collectAsState()
     var text by remember { mutableStateOf("") }
     var replyTo by remember { mutableStateOf<PostComment?>(null) }
     var editing by remember { mutableStateOf<PostComment?>(null) }
-    fun name(id: Int) = users.firstOrNull { it.id == id }?.name ?: "Utilisateur"
+    fun name(id: Int) = users.firstOrNull { it.id == id }?.name
+        ?: (if (currentUserId != null && id == currentUserId) me?.name else null)
+        ?: "Utilisateur"
     val visible = all.filter { !it.deleted || all.any { r -> r.parentId == it.id && !r.deleted } }
     val roots = visible.filter { it.parentId == null }
 
@@ -227,9 +244,9 @@ private fun CommentsPanel(postId: Long, account: AccountBridge, video: VideoBrid
                 } else {
                     Text(c.text, fontSize = 14.sp)
                     Row(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Text((if (ME in c.likes) "❤️" else "🤍") + " ${c.likes.size}", fontSize = 12.sp, color = NColors.Secondary, modifier = Modifier.clickable { video.toggleCommentLike(c.id) })
+                        Text((if (currentUserId != null && currentUserId in c.likes) "❤️" else "🤍") + " ${c.likes.size}", fontSize = 12.sp, color = NColors.Secondary, modifier = Modifier.clickable { video.toggleCommentLike(c.id) })
                         Text("Répondre", fontSize = 12.sp, color = NColors.Secondary, modifier = Modifier.clickable { replyTo = c; editing = null })
-                        if (c.authorId == ME) {
+                        if (currentUserId != null && c.authorId == currentUserId) {
                             Text("Modifier", fontSize = 12.sp, color = NColors.Secondary, modifier = Modifier.clickable { editing = c; replyTo = null; text = c.text })
                             Text("Supprimer", fontSize = 12.sp, color = NColors.Negative, modifier = Modifier.clickable { video.removeComment(c.id) })
                         }
