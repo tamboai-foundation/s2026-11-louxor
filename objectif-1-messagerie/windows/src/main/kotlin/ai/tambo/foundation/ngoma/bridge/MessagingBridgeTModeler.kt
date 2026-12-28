@@ -3,6 +3,7 @@ package ai.tambo.foundation.ngoma.bridge
 import ai.tambo.foundation.ngoma.models.Conversation as ConversationModel
 import ai.tambo.foundation.ngoma.models.ConversationMember as ConversationMemberModel
 import ai.tambo.foundation.ngoma.models.Message as MessageModel
+import ai.tambo.foundation.ngoma.models.Reaction as ReactionModel
 import ai.tambo.foundation.ngoma.models.User as UserModel
 import ai.tambo.tmodeler.ms.ext.all
 import ai.tambo.tmodeler.ms.ext.save
@@ -74,14 +75,20 @@ class MessagingBridgeTModeler(private val account: AccountBridge) : MessagingBri
 
     /** Recharge les messages d'une conversation, triés par time croissant. */
     private fun refreshMessages(conversationId: Long) {
-        TGate.data {
-            val list = MessageModel.tms.all()
-                .filter { it.conversation.available() && it.conversation_._id_ == conversationId }
-                .map { it.toUi() }
-                .sortedBy { it.time }
-            flowOf(conversationId).value = list
-            loadedConversations.add(conversationId)
+        TGate.data { publishMessages(conversationId) }
+    }
+
+    /** Charge la table Reaction groupée par identifiant de message : message -> (emoji -> nombre). */
+    context(TmsScope)
+    private fun loadReactionsByMessage(): Map<Long, Map<String, Int>> {
+        val byMessage = HashMap<Long, MutableMap<String, Int>>()
+        ReactionModel.tms.all().forEach { r ->
+            if (r.message.available()) {
+                val counts = byMessage.getOrPut(r.message_._id_) { HashMap() }
+                counts[r.emoji_] = (counts[r.emoji_] ?: 0) + 1
+            }
         }
+        return byMessage
     }
 
     override fun messages(conversationId: Long): StateFlow<List<Message>> {
@@ -109,9 +116,10 @@ class MessagingBridgeTModeler(private val account: AccountBridge) : MessagingBri
     /** Recharge les messages d'une conversation (à appeler dans un bloc TGate.data). */
     context(TmsScope)
     private fun publishMessages(conversationId: Long) {
+        val reactionsByMessage = loadReactionsByMessage()
         val list = MessageModel.tms.all()
             .filter { it.conversation.available() && it.conversation_._id_ == conversationId }
-            .map { it.toUi() }
+            .map { it.toUi(reactionsByMessage[it._id_] ?: emptyMap()) }
             .sortedBy { it.time }
         flowOf(conversationId).value = list
         loadedConversations.add(conversationId)
@@ -191,7 +199,22 @@ class MessagingBridgeTModeler(private val account: AccountBridge) : MessagingBri
     }
 
     override fun react(messageId: Long, emoji: String) {
-        TODO("À implémenter par l'équipe")
+        val cleanEmoji = emoji.trim()
+        if (cleanEmoji.isEmpty()) return
+        TGate.data {
+            val msg = MessageModel.tms.all().firstOrNull { it._id_ == messageId }
+            val me = currentUserModel()
+            if (msg != null && me != null && msg.conversation.available()) {
+                val reaction = ReactionModel().apply {
+                    message_ = msg
+                    author_ = me
+                    emoji_ = cleanEmoji
+                }
+                ReactionModel.tms.save(reaction)
+                publishMessages(msg.conversation_._id_)
+                publishConversations()
+            }
+        }
     }
 
     override fun markRead(conversationId: Long) {
@@ -262,7 +285,7 @@ class MessagingBridgeTModeler(private val account: AccountBridge) : MessagingBri
 
     private fun MessageModel.isDeletedUi(): Boolean = deleted_ == true
 
-    private fun MessageModel.toUi() = Message(
+    private fun MessageModel.toUi(reactions: Map<String, Int> = emptyMap()) = Message(
         id = _id_,
         conversationId = if (conversation.available()) conversation_._id_ else 0L,
         authorId = if (author.available()) author_._id_.toInt() else 0,
@@ -271,7 +294,7 @@ class MessagingBridgeTModeler(private val account: AccountBridge) : MessagingBri
         replyToId = if (replyTo.available()) replyTo_._id_ else null,
         edited = edited_ == true,
         deleted = deleted_ == true,
-        reactions = emptyMap(),
+        reactions = reactions,
     )
 }
 
