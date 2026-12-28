@@ -21,7 +21,8 @@ fun ProfileScreen(account: AccountBridge, video: VideoBridge, onLogout: () -> Un
     val scope = rememberCoroutineScope()
     val me by account.user.collectAsState()
     val posts by video.posts.collectAsState()
-    val mine = posts.filter { it.authorId == ME }
+    val currentUserId = me?.id
+    val mine = if (currentUserId != null) posts.filter { it.authorId == currentUserId } else emptyList()
     var name by remember(me?.name) { mutableStateOf(me?.name ?: "") }
     var bio by remember(me?.bio) { mutableStateOf(me?.bio ?: "") }
     var saved by remember { mutableStateOf(false) }

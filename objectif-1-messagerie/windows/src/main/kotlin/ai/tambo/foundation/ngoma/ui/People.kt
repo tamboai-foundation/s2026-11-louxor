@@ -24,6 +24,8 @@ import java.util.Date
 @Composable
 fun PeopleScreen(account: AccountBridge, video: VideoBridge, onWrite: (String) -> Unit) {
     val users by account.users.collectAsState()
+    val me by account.user.collectAsState()
+    val currentUserId = me?.id
     var query by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<Int?>(null) }
     val shown = users.filter { query.isBlank() || it.name.contains(query, ignoreCase = true) || it.bio.contains(query, ignoreCase = true) }
@@ -49,7 +51,7 @@ fun PeopleScreen(account: AccountBridge, video: VideoBridge, onWrite: (String) -
                         Avatar(u.name, 44)
                         Spacer(Modifier.width(12.dp))
                         Column {
-                            Text(u.name + if (u.id == ME) " (vous)" else "", fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(u.name + if (u.id == currentUserId) " (vous)" else "", fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(u.bio.ifBlank { "Pas de description" }, color = NColors.Secondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
@@ -61,14 +63,14 @@ fun PeopleScreen(account: AccountBridge, video: VideoBridge, onWrite: (String) -
             if (current == null) {
                 Text("Sélectionnez une personne", color = NColors.Secondary, modifier = Modifier.align(Alignment.Center))
             } else {
-                UserDetail(current, video, onWrite)
+                UserDetail(current, video, onWrite, isMe = currentUserId != null && current.id == currentUserId)
             }
         }
     }
 }
 
 @Composable
-private fun UserDetail(user: User, video: VideoBridge, onWrite: (String) -> Unit) {
+private fun UserDetail(user: User, video: VideoBridge, onWrite: (String) -> Unit, isMe: Boolean) {
     val posts by video.posts.collectAsState()
     val mine = posts.filter { it.authorId == user.id }
     Column(Modifier.fillMaxSize()) {
@@ -77,7 +79,7 @@ private fun UserDetail(user: User, video: VideoBridge, onWrite: (String) -> Unit
             Text(user.name, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
             Text(user.bio.ifBlank { "Pas de description" }, color = NColors.Secondary, textAlign = TextAlign.Center)
             if (user.joinedAt > 0) Text("Membre depuis le " + SimpleDateFormat("dd/MM/yyyy").format(Date(user.joinedAt)), color = NColors.Grey, fontSize = 12.sp)
-            if (user.id != ME) Button(onClick = { onWrite(user.name) }, shape = RoundedCornerShape(12.dp)) { Text("Écrire un message") }
+            if (!isMe) Button(onClick = { onWrite(user.name) }, shape = RoundedCornerShape(12.dp)) { Text("Écrire un message") }
         }
         Divider(color = NColors.Hairline)
         Column(Modifier.padding(16.dp)) {

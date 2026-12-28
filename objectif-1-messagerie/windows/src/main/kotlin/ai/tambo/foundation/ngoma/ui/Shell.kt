@@ -17,9 +17,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** Identifiant de l'utilisateur connecté dans les mocks (à remplacer par l'utilisateur de la session TModeler). */
-internal const val ME = 1
-
 private enum class Tab(val label: String, val icon: String) {
     Messages("Messages", "💬"),
     Videos("Vidéos", "▶️"),
