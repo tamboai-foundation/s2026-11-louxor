@@ -55,7 +55,13 @@ private fun gradientOf(post: Post) = gradients[(post.id % gradients.size).toInt(
 @Composable
 internal fun PostMiniature(post: Post, modifier: Modifier = Modifier) {
     val (a, b) = gradientOf(post)
+    val image = remember(post.mediaPath) {
+        if (post.mediaPath.isNotBlank()) loadPhoto(post.mediaPath) else null
+    }
     Box(modifier.height(190.dp).clip(RoundedCornerShape(16.dp)).background(Brush.linearGradient(listOf(a, b)))) {
+        if (image != null) {
+            Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        }
         Column(Modifier.align(Alignment.BottomStart).padding(10.dp)) {
             Text(post.caption.ifBlank { "Vidéo" }, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text("❤️ ${post.likes.size}", color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp)
@@ -70,7 +76,10 @@ internal fun PostMiniature(post: Post, modifier: Modifier = Modifier) {
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun VideosScreen(account: AccountBridge, video: VideoBridge) {
+fun VideosScreen(
+    account: AccountBridge, video: VideoBridge,
+    focusPostId: Long? = null, onFocusShown: () -> Unit = {},
+) {
     val me by account.user.collectAsState()
     val currentUserId = me?.id
     val posts by video.posts.collectAsState()
@@ -88,6 +97,17 @@ fun VideosScreen(account: AccountBridge, video: VideoBridge) {
         else -> posts.filter { currentUserId != null && it.authorId == currentUserId }
     }
     val listState = rememberLazyListState()
+
+    // Ouvre une publication demandée depuis un autre écran (profil, personnes).
+    LaunchedEffect(focusPostId, posts, mineOnly) {
+        val id = focusPostId ?: return@LaunchedEffect
+        if (mineOnly) { mineOnly = false; return@LaunchedEffect }
+        val index = shown.indexOfFirst { it.id == id }
+        if (index >= 0) {
+            listState.scrollToItem(index)
+            onFocusShown()
+        }
+    }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         if (shown.isEmpty()) {
