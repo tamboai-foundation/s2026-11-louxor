@@ -2,6 +2,7 @@ package ai.tambo.foundation.ngoma.ui
 
 import ai.tambo.foundation.ngoma.bridge.*
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -17,7 +18,7 @@ import kotlinx.coroutines.launch
 
 /** Mon profil (M1 SI, module 1) : modifier mon nom et ma description, voir mes vidéos, me déconnecter, supprimer mon compte. */
 @Composable
-fun ProfileScreen(account: AccountBridge, video: VideoBridge, onLogout: () -> Unit) {
+fun ProfileScreen(account: AccountBridge, video: VideoBridge, onLogout: () -> Unit, onOpenPost: (Long) -> Unit = {}) {
     val scope = rememberCoroutineScope()
     val me by account.user.collectAsState()
     val posts by video.posts.collectAsState()
@@ -56,7 +57,7 @@ fun ProfileScreen(account: AccountBridge, video: VideoBridge, onLogout: () -> Un
                         Text("Vous n'avez rien publié pour l'instant.", color = NColors.Secondary)
                     } else {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            mine.take(3).forEach { PostMiniature(it, Modifier.weight(1f)) }
+                            mine.take(3).forEach { PostMiniature(it, Modifier.weight(1f).clickable { onOpenPost(it.id) }) }
                             repeat(3 - mine.take(3).size) { Spacer(Modifier.weight(1f)) }
                         }
                     }

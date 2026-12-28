@@ -30,6 +30,8 @@ fun NGomaShell(account: AccountBridge, messaging: MessagingBridge, video: VideoB
     var tab by remember { mutableStateOf(Tab.Messages) }
     // Demande d'ouverture d'une conversation avec une personne (bouton « Écrire un message » de l'écran Personnes)
     var openChatWith by remember { mutableStateOf<String?>(null) }
+    // Publication à ouvrir dans l'onglet Vidéos (clic sur une vignette du profil)
+    var openPostId by remember { mutableStateOf<Long?>(null) }
 
     Row(Modifier.fillMaxSize().background(NColors.Bg)) {
         Column(
@@ -54,9 +56,9 @@ fun NGomaShell(account: AccountBridge, messaging: MessagingBridge, video: VideoB
         Box(Modifier.weight(1f).fillMaxHeight()) {
             when (tab) {
                 Tab.Messages -> HomeScreen(account, messaging, onLogout, openChatWith) { openChatWith = null }
-                Tab.Videos -> VideosScreen(account, video)
+                Tab.Videos -> VideosScreen(account, video, openPostId) { openPostId = null }
                 Tab.People -> PeopleScreen(account, video) { name -> openChatWith = name; tab = Tab.Messages }
-                Tab.Profile -> ProfileScreen(account, video, onLogout)
+                Tab.Profile -> ProfileScreen(account, video, onLogout) { id -> openPostId = id; tab = Tab.Videos }
             }
         }
     }
